@@ -1,0 +1,417 @@
+// ============================================================
+// Three-Body Problem 3D Periodic Orbit Visualizer
+// Data from Li & Liao (2025) — Tables S1, S2, S3
+// ============================================================
+// ---- Orbit data from the paper ----
+const ORBITS = [
+    // Table S1: General 3D periodic orbits
+    { name: "O2(1.2)", group: "S1", m3: 1.2, z0: 1.0220057827, vx: -0.2726000075, vy: -0.4320937120, vz: 0.6294734072, T: 6.9057763983, stable: false },
+    { name: "O8(0.6)", group: "S1", m3: 0.6, z0: 0.7237945406, vx: 0.2174530971, vy: -0.2402350973, vz: 0.4807213530, T: 8.2513531298, stable: false },
+    { name: "O3(1.0)", group: "S1", m3: 1.0, z0: 0.4768782643, vx: 0.4021369101, vy: 0.1803569513, vz: 0.2104451281, T: 6.8316220363, stable: true },
+    { name: "O4(1.0)", group: "S1", m3: 1.0, z0: 0.1065646507, vx: 0.4139607310, vy: 0.0470469036, vz: 0.0442991184, T: 7.2303054580, stable: true },
+    { name: "O6(1.0)", group: "S1", m3: 1.0, z0: 0.2573811087, vx: 0.3024172440, vy: 0.5605694809, vz: 0.0052896109, T: 13.6540158420, stable: false },
+    { name: "O6(1.2)", group: "S1", m3: 1.2, z0: 0.4425497655, vx: 0.6330086780, vy: 0.1748576434, vz: -0.2606949543, T: 8.2359759431, stable: false },
+    // Table S2: Choreographic orbits (m3=1.0, all bodies trace same path)
+    { name: "O62(1.0)", group: "S2", m3: 1.0, z0: 0.1425456002, vx: 0.3497395258, vy: 0.6024596958, vz: 0.0056258558, T: 44.413258151, stable: false },
+    { name: "O64(1.0)", group: "S2", m3: 1.0, z0: 0.2408981932, vx: 0.2973674457, vy: 0.5512799829, vz: 0.0064720701, T: 45.160913797, stable: false },
+    { name: "O231(1.0)", group: "S2", m3: 1.0, z0: 0.1344934580, vx: 0.3374640771, vy: 0.5349539151, vz: 0.0017586983, T: 82.638396171, stable: true },
+    { name: "O264(1.0)", group: "S2", m3: 1.0, z0: 0.1252726231, vx: 0.3381255950, vy: 0.5347808314, vz: 0.0018426278, T: 88.847804260, stable: true },
+    { name: "O468(1.0)", group: "S2", m3: 1.0, z0: 0.1988255998, vx: 0.3578926853, vy: 0.5341319746, vz: -0.0005338972, T: 116.03279244, stable: false },
+    { name: "O524(1.0)", group: "S2", m3: 1.0, z0: 0.0929210534, vx: 0.3419933360, vy: 0.5339973317, vz: 0.0016826416, T: 120.41512314, stable: true },
+    { name: "O574(1.0)", group: "S2", m3: 1.0, z0: 0.2489590687, vx: 0.3387179405, vy: 0.5591724911, vz: -0.0025336443, T: 125.35891398, stable: true },
+    { name: "O609(1.0)", group: "S2", m3: 1.0, z0: 0.0790820233, vx: 0.2865327495, vy: 0.5329532077, vz: 0.0013330149, T: 128.85423891, stable: false },
+    { name: "O617(1.0)", group: "S2", m3: 1.0, z0: 0.2505954839, vx: 0.3188383735, vy: 0.5514584074, vz: 0.0007228592, T: 129.27664287, stable: false },
+    { name: "O623(1.0)", group: "S2", m3: 1.0, z0: 0.2488437965, vx: 0.2927777797, vy: 0.5541384630, vz: 0.0069945424, T: 129.75160287, stable: false },
+    { name: "O735(1.0)", group: "S2", m3: 1.0, z0: 0.1452347854, vx: 0.3326355750, vy: 0.5261606979, vz: -0.0031374383, T: 140.41031143, stable: false },
+    { name: "O793(1.0)", group: "S2", m3: 1.0, z0: 0.1506685688, vx: 0.3350937216, vy: 0.5352899296, vz: 0.0012102376, T: 146.29315855, stable: false },
+    { name: "O941(1.0)", group: "S2", m3: 1.0, z0: 0.1395714218, vx: 0.3367207617, vy: 0.5350527158, vz: 0.0016586447, T: 158.93652668, stable: true },
+    { name: "O1034(1.0)", group: "S2", m3: 1.0, z0: 0.0799521010, vx: 0.3999138373, vy: 0.5289278647, vz: 0.0026785167, T: 166.84804313, stable: false },
+    { name: "O1062(1.0)", group: "S2", m3: 1.0, z0: 0.2538785758, vx: 0.3085586274, vy: 0.5550689665, vz: 0.0034527926, T: 168.87732550, stable: true },
+    { name: "O1114(1.0)", group: "S2", m3: 1.0, z0: 0.1971915946, vx: 0.3420813254, vy: 0.5378218402, vz: 0.0014597659, T: 172.79868625, stable: true },
+    { name: "O1172(1.0)", group: "S2", m3: 1.0, z0: 0.0632330410, vx: 0.3447381885, vy: 0.5333058139, vz: 0.0012154707, T: 177.26783502, stable: true },
+    { name: "O1265(1.0)", group: "S2", m3: 1.0, z0: 0.0610618149, vx: 0.3448983839, vy: 0.5332662380, vz: 0.0011774766, T: 183.58838190, stable: true },
+    { name: "O1414(1.0)", group: "S2", m3: 1.0, z0: 0.0497929137, vx: 0.2687305048, vy: 0.5260351592, vz: 0.0003215065, T: 195.57410885, stable: true },
+    { name: "O1488(1.0)", group: "S2", m3: 1.0, z0: 0.1578854412, vx: 0.3356140271, vy: 0.5322820636, vz: -0.0022004697, T: 201.97023210, stable: true },
+    { name: "O1497(1.0)", group: "S2", m3: 1.0, z0: 0.1101954040, vx: 0.3394041421, vy: 0.5349177826, vz: 0.0020614880, T: 203.02355527, stable: true },
+    // Table S3: Piano-trio orbits (two bodies on same path, third on different path)
+    { name: "O6(0.6)", group: "S3", m3: 0.6, z0: 0.6146043588, vx: 0.1038104823, vy: 0.0724946332, vz: 0.0589669051, T: 7.9743488400, stable: false },
+    { name: "O26(1.1)", group: "S3", m3: 1.1, z0: 0.6171727965, vx: 0.5056391099, vy: 0.2892390740, vz: 0.0063478431, T: 27.381502412, stable: false },
+    { name: "O48(0.5)", group: "S3", m3: 0.5, z0: 0.2535626975, vx: 0.3024933062, vy: 0.0761315116, vz: -0.0039679961, T: 90.118410122, stable: true },
+    { name: "O267(0.9)", group: "S3", m3: 0.9, z0: 0.5728874260, vx: 0.3205703620, vy: 0.2334644792, vz: 0.0031450925, T: 86.966037898, stable: true },
+];
+function vadd(a, b) { return [a[0] + b[0], a[1] + b[1], a[2] + b[2]]; }
+function vsub(a, b) { return [a[0] - b[0], a[1] - b[1], a[2] - b[2]]; }
+function vscale(a, s) { return [a[0] * s, a[1] * s, a[2] * s]; }
+function vnorm(a) { return Math.sqrt(a[0] * a[0] + a[1] * a[1] + a[2] * a[2]); }
+function computeAccelerations(r1, r2, r3, m1, m2, m3) {
+    const d12 = vsub(r1, r2);
+    const n12 = vnorm(d12);
+    const n12_3 = n12 * n12 * n12;
+    const d13 = vsub(r1, r3);
+    const n13 = vnorm(d13);
+    const n13_3 = n13 * n13 * n13;
+    const d23 = vsub(r2, r3);
+    const n23 = vnorm(d23);
+    const n23_3 = n23 * n23 * n23;
+    const a1 = vadd(vscale(d12, -m2 / n12_3), vscale(d13, -m3 / n13_3));
+    const a2 = vadd(vscale(d12, m1 / n12_3), vscale(d23, -m3 / n23_3));
+    const a3 = vadd(vscale(d13, m1 / n13_3), vscale(d23, m2 / n23_3));
+    return [a1, a2, a3];
+}
+function stateToFlat(s) {
+    return [...s[0], ...s[1], ...s[2], ...s[3], ...s[4], ...s[5]];
+}
+function flatToState(f) {
+    return [
+        [f[0], f[1], f[2]], [f[3], f[4], f[5]], [f[6], f[7], f[8]],
+        [f[9], f[10], f[11]], [f[12], f[13], f[14]], [f[15], f[16], f[17]]
+    ];
+}
+function derivative(flat, m1, m2, m3) {
+    const s = flatToState(flat);
+    const [a1, a2, a3] = computeAccelerations(s[0], s[1], s[2], m1, m2, m3);
+    return [...s[3], ...s[4], ...s[5], ...a1, ...a2, ...a3];
+}
+function rk4Step(flat, dt, m1, m2, m3) {
+    const k1 = derivative(flat, m1, m2, m3);
+    const y2 = flat.map((v, i) => v + 0.5 * dt * k1[i]);
+    const k2 = derivative(y2, m1, m2, m3);
+    const y3 = flat.map((v, i) => v + 0.5 * dt * k2[i]);
+    const k3 = derivative(y3, m1, m2, m3);
+    const y4 = flat.map((v, i) => v + dt * k3[i]);
+    const k4 = derivative(y4, m1, m2, m3);
+    return flat.map((v, i) => v + (dt / 6) * (k1[i] + 2 * k2[i] + 2 * k3[i] + k4[i]));
+}
+// Integrate the orbit and return sampled positions
+function integrateOrbit(orbit, numSteps) {
+    const m1 = 1, m2 = 1, m3 = orbit.m3;
+    const r1 = [-1, 0, 0];
+    const r2 = [1, 0, 0];
+    const r3 = [0, 0, orbit.z0];
+    const v1 = [orbit.vx, orbit.vy, orbit.vz];
+    const v2 = [orbit.vx, orbit.vy, -orbit.vz];
+    const v3 = [-(m1 + m2) * orbit.vx / m3, -(m1 + m2) * orbit.vy / m3, 0];
+    let flat = stateToFlat([r1, r2, r3, v1, v2, v3]);
+    const dt = orbit.T / numSteps;
+    const path1 = [[...r1]];
+    const path2 = [[...r2]];
+    const path3 = [[...r3]];
+    for (let i = 0; i < numSteps; i++) {
+        flat = rk4Step(flat, dt, m1, m2, m3);
+        const s = flatToState(flat);
+        path1.push([...s[0]]);
+        path2.push([...s[1]]);
+        path3.push([...s[2]]);
+    }
+    return { path1, path2, path3 };
+}
+// ---- 3D Projection & Rendering ----
+class Camera {
+    constructor() {
+        this.rotX = -0.4; // pitch
+        this.rotY = 0.6; // yaw
+        this.distance = 6;
+    }
+    project(p, cx, cy, scale) {
+        // Rotate around Y then X
+        const cosY = Math.cos(this.rotY), sinY = Math.sin(this.rotY);
+        const cosX = Math.cos(this.rotX), sinX = Math.sin(this.rotX);
+        let x = p[0], y = p[1], z = p[2];
+        // Yaw
+        const x1 = x * cosY - z * sinY;
+        const z1 = x * sinY + z * cosY;
+        // Pitch
+        const y1 = y * cosX - z1 * sinX;
+        const z2 = y * sinX + z1 * cosX;
+        // Perspective
+        const persp = this.distance / (this.distance + z2);
+        return [cx + x1 * scale * persp, cy - y1 * scale * persp, z2];
+    }
+}
+// ---- Main Application ----
+const canvas = document.getElementById('canvas');
+const ctx = canvas.getContext('2d');
+const selectEl = document.getElementById('orbit-select');
+const toggleBtn = document.getElementById('toggle-mode');
+const resetBtn = document.getElementById('reset-view');
+const infoEl = document.getElementById('info');
+const speedSlider = document.getElementById('speed');
+const speedVal = document.getElementById('speed-val');
+const camera = new Camera();
+let animated = true;
+let animTime = 0;
+let speedMult = 1;
+let currentOrbit = ORBITS[2]; // O3(1.0) — stable, nice shape
+let paths = null;
+let animFrameId = 0;
+// Populate dropdown
+function populateSelect() {
+    const groups = {
+        S1: "General 3D Orbits (Table S1)",
+        S2: "Choreographic Orbits (Table S2)",
+        S3: "Piano-Trio Orbits (Table S3)",
+    };
+    for (const [key, label] of Object.entries(groups)) {
+        const optgroup = document.createElement('optgroup');
+        optgroup.label = label;
+        for (const orbit of ORBITS.filter(o => o.group === key)) {
+            const opt = document.createElement('option');
+            opt.value = orbit.name;
+            opt.textContent = `${orbit.name} ${orbit.stable ? '(S)' : '(U)'} — m₃=${orbit.m3}`;
+            if (orbit === currentOrbit)
+                opt.selected = true;
+            optgroup.appendChild(opt);
+        }
+        selectEl.appendChild(optgroup);
+    }
+}
+function computeNumSteps(T) {
+    // More steps for longer periods, with a minimum quality
+    const base = 4000;
+    const perUnit = 600;
+    return Math.max(base, Math.round(T * perUnit));
+}
+function loadOrbit(orbit) {
+    currentOrbit = orbit;
+    const numSteps = computeNumSteps(orbit.T);
+    paths = integrateOrbit(orbit, numSteps);
+    animTime = 0;
+    const stabText = orbit.stable
+        ? '<span class="stable">Linearly Stable</span>'
+        : '<span class="unstable">Linearly Unstable</span>';
+    const groupLabels = {
+        S1: "General 3D orbit",
+        S2: "Choreographic orbit (all bodies trace same path)",
+        S3: "Piano-trio orbit (two bodies share path)",
+    };
+    infoEl.innerHTML = `<b>${orbit.name}</b> — ${groupLabels[orbit.group]} — ${stabText}<br>` +
+        `m₁=m₂=1, m₃=${orbit.m3} — Period T=${orbit.T.toFixed(4)} — ` +
+        `z₀=${orbit.z0.toFixed(6)}, v=(${orbit.vx.toFixed(6)}, ${orbit.vy.toFixed(6)}, ${orbit.vz.toFixed(6)})`;
+}
+// ---- Drawing ----
+const COLORS = {
+    body1: '#4488ff',
+    body2: '#ff4444',
+    body3: '#44cc44',
+    trail1: 'rgba(68,136,255,',
+    trail2: 'rgba(255,68,68,',
+    trail3: 'rgba(68,204,68,',
+};
+function drawAxes(cx, cy, scale) {
+    const axisLen = 0.5;
+    const labels = ['X', 'Y', 'Z'];
+    const colors = ['#664444', '#446644', '#444466'];
+    const axes = [[axisLen, 0, 0], [0, axisLen, 0], [0, 0, axisLen]];
+    const origin = camera.project([0, 0, 0], cx, cy, scale);
+    for (let i = 0; i < 3; i++) {
+        const end = camera.project(axes[i], cx, cy, scale);
+        ctx.beginPath();
+        ctx.moveTo(origin[0], origin[1]);
+        ctx.lineTo(end[0], end[1]);
+        ctx.strokeStyle = colors[i];
+        ctx.lineWidth = 1;
+        ctx.stroke();
+        ctx.fillStyle = colors[i];
+        ctx.font = '11px monospace';
+        ctx.fillText(labels[i], end[0] + 4, end[1] - 4);
+    }
+}
+function drawPath(path, color, cx, cy, scale, alpha = 0.7) {
+    if (path.length < 2)
+        return;
+    ctx.beginPath();
+    const p0 = camera.project(path[0], cx, cy, scale);
+    ctx.moveTo(p0[0], p0[1]);
+    for (let i = 1; i < path.length; i++) {
+        const p = camera.project(path[i], cx, cy, scale);
+        ctx.lineTo(p[0], p[1]);
+    }
+    ctx.strokeStyle = color;
+    ctx.globalAlpha = alpha;
+    ctx.lineWidth = 1.2;
+    ctx.stroke();
+    ctx.globalAlpha = 1;
+}
+function drawBody(pos, color, cx, cy, scale, radius = 6) {
+    const p = camera.project(pos, cx, cy, scale);
+    // Depth-based sizing
+    const depthFactor = camera.distance / (camera.distance + p[2]);
+    const r = radius * depthFactor;
+    ctx.beginPath();
+    ctx.arc(p[0], p[1], r, 0, Math.PI * 2);
+    ctx.fillStyle = color;
+    ctx.fill();
+    ctx.strokeStyle = '#fff';
+    ctx.lineWidth = 1;
+    ctx.stroke();
+}
+function drawInitialMarker(pos, color, cx, cy, scale) {
+    const p = camera.project(pos, cx, cy, scale);
+    ctx.beginPath();
+    ctx.arc(p[0], p[1], 4, 0, Math.PI * 2);
+    ctx.fillStyle = color;
+    ctx.globalAlpha = 0.5;
+    ctx.fill();
+    ctx.globalAlpha = 1;
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 1;
+    ctx.setLineDash([2, 2]);
+    ctx.stroke();
+    ctx.setLineDash([]);
+}
+function getAutoScale() {
+    if (!paths)
+        return 150;
+    let maxR = 0;
+    for (const path of [paths.path1, paths.path2, paths.path3]) {
+        for (const p of path) {
+            const r = Math.sqrt(p[0] * p[0] + p[1] * p[1] + p[2] * p[2]);
+            if (r > maxR)
+                maxR = r;
+        }
+    }
+    return Math.min(280, Math.max(80, 300 / (maxR + 0.5)));
+}
+function render() {
+    const W = canvas.width, H = canvas.height;
+    const cx = W / 2, cy = H / 2;
+    ctx.clearRect(0, 0, W, H);
+    if (!paths)
+        return;
+    const scale = getAutoScale();
+    drawAxes(cx, cy, scale);
+    if (!animated) {
+        // Static: draw full paths
+        drawPath(paths.path1, COLORS.body1, cx, cy, scale, 0.8);
+        drawPath(paths.path2, COLORS.body2, cx, cy, scale, 0.8);
+        drawPath(paths.path3, COLORS.body3, cx, cy, scale, 0.8);
+        // Draw initial position markers
+        drawInitialMarker(paths.path1[0], COLORS.body1, cx, cy, scale);
+        drawInitialMarker(paths.path2[0], COLORS.body2, cx, cy, scale);
+        drawInitialMarker(paths.path3[0], COLORS.body3, cx, cy, scale);
+    }
+    else {
+        // Animated: draw trail up to current time, plus moving bodies
+        const n = paths.path1.length;
+        const frac = (animTime % currentOrbit.T) / currentOrbit.T;
+        const idx = Math.floor(frac * (n - 1));
+        // Draw trail (full orbit faded + recent trail bright)
+        drawPath(paths.path1, COLORS.body1, cx, cy, scale, 0.15);
+        drawPath(paths.path2, COLORS.body2, cx, cy, scale, 0.15);
+        drawPath(paths.path3, COLORS.body3, cx, cy, scale, 0.15);
+        // Recent trail
+        const trailLen = Math.min(idx, Math.floor(n * 0.15));
+        if (trailLen > 1) {
+            const t1 = paths.path1.slice(idx - trailLen, idx + 1);
+            const t2 = paths.path2.slice(idx - trailLen, idx + 1);
+            const t3 = paths.path3.slice(idx - trailLen, idx + 1);
+            drawPath(t1, COLORS.body1, cx, cy, scale, 0.8);
+            drawPath(t2, COLORS.body2, cx, cy, scale, 0.8);
+            drawPath(t3, COLORS.body3, cx, cy, scale, 0.8);
+        }
+        // Bodies
+        drawBody(paths.path1[idx], COLORS.body1, cx, cy, scale);
+        drawBody(paths.path2[idx], COLORS.body2, cx, cy, scale);
+        drawBody(paths.path3[idx], COLORS.body3, cx, cy, scale, currentOrbit.m3 === 1 ? 6 : 4);
+    }
+}
+let lastTime = 0;
+function animate(time) {
+    if (lastTime === 0)
+        lastTime = time;
+    const dt = (time - lastTime) / 1000;
+    lastTime = time;
+    if (animated) {
+        animTime += dt * speedMult * 2; // scale for visual speed
+    }
+    render();
+    animFrameId = requestAnimationFrame(animate);
+}
+// ---- Event handlers ----
+// Mouse drag for rotation
+let dragging = false;
+let lastMX = 0, lastMY = 0;
+canvas.addEventListener('mousedown', (e) => {
+    dragging = true;
+    lastMX = e.clientX;
+    lastMY = e.clientY;
+});
+window.addEventListener('mousemove', (e) => {
+    if (!dragging)
+        return;
+    const dx = e.clientX - lastMX;
+    const dy = e.clientY - lastMY;
+    camera.rotY += dx * 0.008;
+    camera.rotX += dy * 0.008;
+    camera.rotX = Math.max(-Math.PI / 2, Math.min(Math.PI / 2, camera.rotX));
+    lastMX = e.clientX;
+    lastMY = e.clientY;
+});
+window.addEventListener('mouseup', () => { dragging = false; });
+// Zoom with scroll
+canvas.addEventListener('wheel', (e) => {
+    e.preventDefault();
+    camera.distance += e.deltaY * 0.005;
+    camera.distance = Math.max(2, Math.min(20, camera.distance));
+}, { passive: false });
+// Touch support
+let lastTouchDist = 0;
+let lastTouchX = 0, lastTouchY = 0;
+canvas.addEventListener('touchstart', (e) => {
+    e.preventDefault();
+    if (e.touches.length === 1) {
+        lastTouchX = e.touches[0].clientX;
+        lastTouchY = e.touches[0].clientY;
+    }
+    else if (e.touches.length === 2) {
+        const dx = e.touches[0].clientX - e.touches[1].clientX;
+        const dy = e.touches[0].clientY - e.touches[1].clientY;
+        lastTouchDist = Math.sqrt(dx * dx + dy * dy);
+    }
+}, { passive: false });
+canvas.addEventListener('touchmove', (e) => {
+    e.preventDefault();
+    if (e.touches.length === 1) {
+        const dx = e.touches[0].clientX - lastTouchX;
+        const dy = e.touches[0].clientY - lastTouchY;
+        camera.rotY += dx * 0.008;
+        camera.rotX += dy * 0.008;
+        camera.rotX = Math.max(-Math.PI / 2, Math.min(Math.PI / 2, camera.rotX));
+        lastTouchX = e.touches[0].clientX;
+        lastTouchY = e.touches[0].clientY;
+    }
+    else if (e.touches.length === 2) {
+        const dx = e.touches[0].clientX - e.touches[1].clientX;
+        const dy = e.touches[0].clientY - e.touches[1].clientY;
+        const dist = Math.sqrt(dx * dx + dy * dy);
+        camera.distance += (lastTouchDist - dist) * 0.02;
+        camera.distance = Math.max(2, Math.min(20, camera.distance));
+        lastTouchDist = dist;
+    }
+}, { passive: false });
+// Controls
+selectEl.addEventListener('change', () => {
+    const orbit = ORBITS.find(o => o.name === selectEl.value);
+    if (orbit)
+        loadOrbit(orbit);
+});
+toggleBtn.addEventListener('click', () => {
+    animated = !animated;
+    toggleBtn.textContent = animated ? 'Static' : 'Animate';
+    toggleBtn.classList.toggle('active', !animated);
+    animTime = 0;
+});
+resetBtn.addEventListener('click', () => {
+    camera.rotX = -0.4;
+    camera.rotY = 0.6;
+    camera.distance = 6;
+    animTime = 0;
+});
+speedSlider.addEventListener('input', () => {
+    speedMult = parseFloat(speedSlider.value);
+    speedVal.textContent = speedMult.toFixed(1) + 'x';
+});
+// ---- Init ----
+populateSelect();
+loadOrbit(currentOrbit);
+requestAnimationFrame(animate);
