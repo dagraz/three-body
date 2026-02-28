@@ -224,19 +224,22 @@ function loadOrbit(orbit: OrbitData) {
 
 // ---- Drawing ----
 
-const COLORS = {
-  body1: '#4488ff',
-  body2: '#ff4444',
-  body3: '#44cc44',
-  trail1: 'rgba(68,136,255,',
-  trail2: 'rgba(255,68,68,',
-  trail3: 'rgba(68,204,68,',
+// Star colors: mostly white with subtle tints
+const STAR_COLORS = {
+  // core colors (bright white with tint)
+  core1: { r: 255, g: 220, b: 200 },  // warm white (slightly peachy)
+  core2: { r: 200, g: 220, b: 255 },  // cool white (slightly blue)
+  core3: { r: 255, g: 240, b: 210 },  // pale gold-white
+  // dust/trail tint colors
+  dust1: { r: 255, g: 180, b: 140 },  // warm dust
+  dust2: { r: 150, g: 180, b: 255 },  // cool dust
+  dust3: { r: 240, g: 220, b: 160 },  // golden dust
 };
 
 function drawAxes(cx: number, cy: number, scale: number) {
   const axisLen = 0.5;
   const labels = ['X', 'Y', 'Z'];
-  const colors = ['#664444', '#446644', '#444466'];
+  const colors = ['rgba(100,60,60,0.4)', 'rgba(60,100,60,0.4)', 'rgba(60,60,100,0.4)'];
   const axes: Vec3[] = [[axisLen,0,0],[0,axisLen,0],[0,0,axisLen]];
   const origin = camera.project([0,0,0], cx, cy, scale);
 
@@ -249,12 +252,69 @@ function drawAxes(cx: number, cy: number, scale: number) {
     ctx.lineWidth = 1;
     ctx.stroke();
     ctx.fillStyle = colors[i];
-    ctx.font = '11px monospace';
+    ctx.font = '10px monospace';
     ctx.fillText(labels[i], end[0]+4, end[1]-4);
   }
 }
 
-function drawPath(path: Vec3[], color: string, cx: number, cy: number, scale: number, alpha: number = 0.7) {
+// Draw a glowing star body with radial gradient
+function drawStar(pos: Vec3, color: {r:number,g:number,b:number}, cx: number, cy: number, scale: number, massScale: number = 1) {
+  const p = camera.project(pos, cx, cy, scale);
+  const depthFactor = camera.distance / (camera.distance + p[2]);
+  const baseR = 5 * massScale * depthFactor;
+
+  // Outer glow
+  const glowR = baseR * 4;
+  const glow = ctx.createRadialGradient(p[0], p[1], 0, p[0], p[1], glowR);
+  glow.addColorStop(0, `rgba(${color.r},${color.g},${color.b},0.3)`);
+  glow.addColorStop(0.3, `rgba(${color.r},${color.g},${color.b},0.08)`);
+  glow.addColorStop(1, `rgba(${color.r},${color.g},${color.b},0)`);
+  ctx.beginPath();
+  ctx.arc(p[0], p[1], glowR, 0, Math.PI * 2);
+  ctx.fillStyle = glow;
+  ctx.fill();
+
+  // Bright core
+  const core = ctx.createRadialGradient(p[0], p[1], 0, p[0], p[1], baseR);
+  core.addColorStop(0, '#ffffff');
+  core.addColorStop(0.4, `rgba(${color.r},${color.g},${color.b},0.9)`);
+  core.addColorStop(1, `rgba(${color.r},${color.g},${color.b},0)`);
+  ctx.beginPath();
+  ctx.arc(p[0], p[1], baseR, 0, Math.PI * 2);
+  ctx.fillStyle = core;
+  ctx.fill();
+
+  // Tiny white-hot center
+  ctx.beginPath();
+  ctx.arc(p[0], p[1], baseR * 0.3, 0, Math.PI * 2);
+  ctx.fillStyle = 'rgba(255,255,255,0.95)';
+  ctx.fill();
+}
+
+// Draw a dusty comet-like trail: segments fade and widen toward the tail
+function drawDustTrail(path: Vec3[], dust: {r:number,g:number,b:number}, cx: number, cy: number, scale: number, maxAlpha: number = 0.7) {
+  if (path.length < 2) return;
+  const n = path.length;
+
+  for (let i = 1; i < n; i++) {
+    const frac = i / n; // 0 = tail, 1 = head
+    const alpha = maxAlpha * frac * frac; // quadratic fade toward tail
+    const width = 0.5 + 2.5 * (1 - frac); // wider at tail, thin at head
+
+    const p0 = camera.project(path[i-1], cx, cy, scale);
+    const p1 = camera.project(path[i], cx, cy, scale);
+
+    ctx.beginPath();
+    ctx.moveTo(p0[0], p0[1]);
+    ctx.lineTo(p1[0], p1[1]);
+    ctx.strokeStyle = `rgba(${dust.r},${dust.g},${dust.b},${alpha})`;
+    ctx.lineWidth = width;
+    ctx.stroke();
+  }
+}
+
+// Draw a faint full-orbit ghost path
+function drawGhostPath(path: Vec3[], dust: {r:number,g:number,b:number}, cx: number, cy: number, scale: number, alpha: number = 0.08) {
   if (path.length < 2) return;
   ctx.beginPath();
   const p0 = camera.project(path[0], cx, cy, scale);
@@ -263,41 +323,49 @@ function drawPath(path: Vec3[], color: string, cx: number, cy: number, scale: nu
     const p = camera.project(path[i], cx, cy, scale);
     ctx.lineTo(p[0], p[1]);
   }
-  ctx.strokeStyle = color;
-  ctx.globalAlpha = alpha;
-  ctx.lineWidth = 1.2;
+  ctx.strokeStyle = `rgba(${dust.r},${dust.g},${dust.b},${alpha})`;
+  ctx.lineWidth = 0.8;
   ctx.stroke();
-  ctx.globalAlpha = 1;
 }
 
-function drawBody(pos: Vec3, color: string, cx: number, cy: number, scale: number, radius: number = 6) {
-  const p = camera.project(pos, cx, cy, scale);
-  // Depth-based sizing
-  const depthFactor = camera.distance / (camera.distance + p[2]);
-  const r = radius * depthFactor;
-
+// Draw a static full path with subtle glow
+function drawStaticPath(path: Vec3[], dust: {r:number,g:number,b:number}, cx: number, cy: number, scale: number) {
+  if (path.length < 2) return;
+  // Wider faint glow layer
   ctx.beginPath();
-  ctx.arc(p[0], p[1], r, 0, Math.PI * 2);
-  ctx.fillStyle = color;
-  ctx.fill();
-  ctx.strokeStyle = '#fff';
+  const p0 = camera.project(path[0], cx, cy, scale);
+  ctx.moveTo(p0[0], p0[1]);
+  for (let i = 1; i < path.length; i++) {
+    const p = camera.project(path[i], cx, cy, scale);
+    ctx.lineTo(p[0], p[1]);
+  }
+  ctx.strokeStyle = `rgba(${dust.r},${dust.g},${dust.b},0.15)`;
+  ctx.lineWidth = 3;
+  ctx.stroke();
+
+  // Brighter thin core
+  ctx.beginPath();
+  ctx.moveTo(p0[0], p0[1]);
+  for (let i = 1; i < path.length; i++) {
+    const p = camera.project(path[i], cx, cy, scale);
+    ctx.lineTo(p[0], p[1]);
+  }
+  ctx.strokeStyle = `rgba(${dust.r},${dust.g},${dust.b},0.5)`;
   ctx.lineWidth = 1;
   ctx.stroke();
 }
 
-function drawInitialMarker(pos: Vec3, color: string, cx: number, cy: number, scale: number) {
+function drawInitialMarker(pos: Vec3, color: {r:number,g:number,b:number}, cx: number, cy: number, scale: number) {
   const p = camera.project(pos, cx, cy, scale);
+  // Small glowing dot
+  const glow = ctx.createRadialGradient(p[0], p[1], 0, p[0], p[1], 6);
+  glow.addColorStop(0, `rgba(255,255,255,0.6)`);
+  glow.addColorStop(0.5, `rgba(${color.r},${color.g},${color.b},0.3)`);
+  glow.addColorStop(1, `rgba(${color.r},${color.g},${color.b},0)`);
   ctx.beginPath();
-  ctx.arc(p[0], p[1], 4, 0, Math.PI * 2);
-  ctx.fillStyle = color;
-  ctx.globalAlpha = 0.5;
+  ctx.arc(p[0], p[1], 6, 0, Math.PI * 2);
+  ctx.fillStyle = glow;
   ctx.fill();
-  ctx.globalAlpha = 1;
-  ctx.strokeStyle = color;
-  ctx.lineWidth = 1;
-  ctx.setLineDash([2, 2]);
-  ctx.stroke();
-  ctx.setLineDash([]);
 }
 
 function getAutoScale(): number {
@@ -324,41 +392,51 @@ function render() {
   drawAxes(cx, cy, scale);
 
   if (!animated) {
-    // Static: draw full paths
-    drawPath(paths.path1, COLORS.body1, cx, cy, scale, 0.8);
-    drawPath(paths.path2, COLORS.body2, cx, cy, scale, 0.8);
-    drawPath(paths.path3, COLORS.body3, cx, cy, scale, 0.8);
+    // Static: draw full paths with glow
+    drawStaticPath(paths.path1, STAR_COLORS.dust1, cx, cy, scale);
+    drawStaticPath(paths.path2, STAR_COLORS.dust2, cx, cy, scale);
+    drawStaticPath(paths.path3, STAR_COLORS.dust3, cx, cy, scale);
 
     // Draw initial position markers
-    drawInitialMarker(paths.path1[0], COLORS.body1, cx, cy, scale);
-    drawInitialMarker(paths.path2[0], COLORS.body2, cx, cy, scale);
-    drawInitialMarker(paths.path3[0], COLORS.body3, cx, cy, scale);
+    drawInitialMarker(paths.path1[0], STAR_COLORS.core1, cx, cy, scale);
+    drawInitialMarker(paths.path2[0], STAR_COLORS.core2, cx, cy, scale);
+    drawInitialMarker(paths.path3[0], STAR_COLORS.core3, cx, cy, scale);
   } else {
-    // Animated: draw trail up to current time, plus moving bodies
+    // Animated: dusty comet trails + glowing star bodies
     const n = paths.path1.length;
     const frac = (animTime % currentOrbit.T) / currentOrbit.T;
     const idx = Math.floor(frac * (n - 1));
 
-    // Draw trail (full orbit faded + recent trail bright)
-    drawPath(paths.path1, COLORS.body1, cx, cy, scale, 0.15);
-    drawPath(paths.path2, COLORS.body2, cx, cy, scale, 0.15);
-    drawPath(paths.path3, COLORS.body3, cx, cy, scale, 0.15);
+    // Faint ghost of full orbit
+    drawGhostPath(paths.path1, STAR_COLORS.dust1, cx, cy, scale, 0.06);
+    drawGhostPath(paths.path2, STAR_COLORS.dust2, cx, cy, scale, 0.06);
+    drawGhostPath(paths.path3, STAR_COLORS.dust3, cx, cy, scale, 0.06);
 
-    // Recent trail
-    const trailLen = Math.min(idx, Math.floor(n * 0.15));
-    if (trailLen > 1) {
-      const t1 = paths.path1.slice(idx - trailLen, idx + 1);
-      const t2 = paths.path2.slice(idx - trailLen, idx + 1);
-      const t3 = paths.path3.slice(idx - trailLen, idx + 1);
-      drawPath(t1, COLORS.body1, cx, cy, scale, 0.8);
-      drawPath(t2, COLORS.body2, cx, cy, scale, 0.8);
-      drawPath(t3, COLORS.body3, cx, cy, scale, 0.8);
+    // Dusty comet trails — wrap across orbit boundary
+    const desiredTrail = Math.floor(n * 0.85);
+    let trail1: Vec3[], trail2: Vec3[], trail3: Vec3[];
+    if (idx >= desiredTrail) {
+      trail1 = paths.path1.slice(idx - desiredTrail, idx + 1);
+      trail2 = paths.path2.slice(idx - desiredTrail, idx + 1);
+      trail3 = paths.path3.slice(idx - desiredTrail, idx + 1);
+    } else {
+      // Wrap: take end of previous orbit + start of current
+      const fromEnd = desiredTrail - idx;
+      trail1 = [...paths.path1.slice(n - 1 - fromEnd, n - 1), ...paths.path1.slice(0, idx + 1)];
+      trail2 = [...paths.path2.slice(n - 1 - fromEnd, n - 1), ...paths.path2.slice(0, idx + 1)];
+      trail3 = [...paths.path3.slice(n - 1 - fromEnd, n - 1), ...paths.path3.slice(0, idx + 1)];
+    }
+    if (trail1.length > 1) {
+      drawDustTrail(trail1, STAR_COLORS.dust1, cx, cy, scale, 0.6);
+      drawDustTrail(trail2, STAR_COLORS.dust2, cx, cy, scale, 0.6);
+      drawDustTrail(trail3, STAR_COLORS.dust3, cx, cy, scale, 0.6);
     }
 
-    // Bodies
-    drawBody(paths.path1[idx], COLORS.body1, cx, cy, scale);
-    drawBody(paths.path2[idx], COLORS.body2, cx, cy, scale);
-    drawBody(paths.path3[idx], COLORS.body3, cx, cy, scale, currentOrbit.m3 === 1 ? 6 : 4);
+    // Glowing star bodies
+    drawStar(paths.path1[idx], STAR_COLORS.core1, cx, cy, scale);
+    drawStar(paths.path2[idx], STAR_COLORS.core2, cx, cy, scale);
+    const m3scale = currentOrbit.m3 === 1 ? 1 : 0.7;
+    drawStar(paths.path3[idx], STAR_COLORS.core3, cx, cy, scale, m3scale);
   }
 }
 
