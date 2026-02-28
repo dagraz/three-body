@@ -166,10 +166,10 @@ function populateSelect() {
     }
 }
 function computeNumSteps(T) {
-    // More steps for longer periods, with a minimum quality
+    // Enough for accurate integration, but capped for performance
     const base = 4000;
-    const perUnit = 600;
-    return Math.max(base, Math.round(T * perUnit));
+    const perUnit = 200;
+    return Math.min(20000, Math.max(base, Math.round(T * perUnit)));
 }
 function loadOrbit(orbit) {
     currentOrbit = orbit;
@@ -249,20 +249,68 @@ function drawStar(pos, color, cx, cy, scale, massScale = 1) {
     ctx.fillStyle = 'rgba(255,255,255,0.95)';
     ctx.fill();
 }
-// Draw a dusty comet-like trail: segments fade and widen toward the tail
+// Downsample a trail to at most maxPts points, sparse in the tail, dense at the head.
+// Returns indices into the original array.
+function sparseTrailIndices(n, maxPts) {
+    if (n <= maxPts) {
+        const out = [];
+        for (let i = 0; i < n; i++)
+            out.push(i);
+        return out;
+    }
+    const indices = [];
+    // Split into 3 zones: tail 60%, middle 30%, head 10%
+    const tailEnd = Math.floor(n * 0.6);
+    const midEnd = Math.floor(n * 0.9);
+    const tailBudget = Math.floor(maxPts * 0.15);
+    const midBudget = Math.floor(maxPts * 0.30);
+    const headBudget = maxPts - tailBudget - midBudget;
+    // Tail: sparse
+    const tailStep = Math.max(1, Math.floor(tailEnd / tailBudget));
+    for (let i = 0; i < tailEnd; i += tailStep)
+        indices.push(i);
+    // Mid: moderate
+    const midStep = Math.max(1, Math.floor((midEnd - tailEnd) / midBudget));
+    for (let i = tailEnd; i < midEnd; i += midStep)
+        indices.push(i);
+    // Head: dense (every point)
+    const headStep = Math.max(1, Math.floor((n - midEnd) / headBudget));
+    for (let i = midEnd; i < n; i += headStep)
+        indices.push(i);
+    // Always include the very last point
+    if (indices[indices.length - 1] !== n - 1)
+        indices.push(n - 1);
+    return indices;
+}
+// Draw a dusty comet-like trail in batched bands for performance.
+// Uses sparse sampling in the tail and groups segments by opacity.
 function drawDustTrail(path, dust, cx, cy, scale, maxAlpha = 0.7) {
     if (path.length < 2)
         return;
-    const n = path.length;
-    for (let i = 1; i < n; i++) {
-        const frac = i / n; // 0 = tail, 1 = head
-        const alpha = maxAlpha * frac * frac; // quadratic fade toward tail
-        const width = 0.5 + 2.5 * (1 - frac); // wider at tail, thin at head
-        const p0 = camera.project(path[i - 1], cx, cy, scale);
-        const p1 = camera.project(path[i], cx, cy, scale);
+    const MAX_TRAIL_PTS = 2000;
+    const indices = sparseTrailIndices(path.length, MAX_TRAIL_PTS);
+    const m = indices.length;
+    if (m < 2)
+        return;
+    // Batch into opacity bands (~25 bands)
+    const numBands = 25;
+    const bandSize = Math.max(1, Math.floor(m / numBands));
+    for (let b = 0; b < numBands; b++) {
+        const startI = b * bandSize;
+        const endI = (b === numBands - 1) ? m - 1 : Math.min((b + 1) * bandSize, m - 1);
+        if (startI >= endI)
+            continue;
+        // Use the midpoint of the band for alpha/width
+        const midFrac = ((startI + endI) / 2) / m; // 0=tail, 1=head
+        const alpha = maxAlpha * midFrac * midFrac * midFrac; // cubic fade — more dramatic
+        const width = 0.4 + 3.0 * (1 - midFrac); // wider at tail
         ctx.beginPath();
+        const p0 = camera.project(path[indices[startI]], cx, cy, scale);
         ctx.moveTo(p0[0], p0[1]);
-        ctx.lineTo(p1[0], p1[1]);
+        for (let i = startI + 1; i <= endI; i++) {
+            const p = camera.project(path[indices[i]], cx, cy, scale);
+            ctx.lineTo(p[0], p[1]);
+        }
         ctx.strokeStyle = `rgba(${dust.r},${dust.g},${dust.b},${alpha})`;
         ctx.lineWidth = width;
         ctx.stroke();
