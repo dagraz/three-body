@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Three-Body Problem — 2D Periodic Orbits</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    background: #0a0a1a;
+    color: #ccc;
+    font-family: 'Segoe UI', system-ui, sans-serif;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    min-height: 100vh;
+  }
+  h1 {
+    font-size: 1.3rem;
+    margin: 16px 0 4px;
+    color: #e0e0ff;
+    font-weight: 500;
+  }
+  .subtitle {
+    font-size: 0.8rem;
+    color: #888;
+    margin-bottom: 12px;
+  }
+  .controls {
+    display: flex;
+    gap: 16px;
+    align-items: center;
+    margin-bottom: 10px;
+    flex-wrap: wrap;
+    justify-content: center;
+  }
+  select, button {
+    background: #1a1a2e;
+    color: #ccc;
+    border: 1px solid #333;
+    padding: 6px 12px;
+    border-radius: 4px;
+    font-size: 0.85rem;
+    cursor: pointer;
+  }
+  select:hover, button:hover { border-color: #666; }
+  button.active { background: #2a2a5e; border-color: #88f; color: #fff; }
+  .info {
+    font-size: 0.78rem;
+    color: #777;
+    margin-bottom: 6px;
+    text-align: center;
+    max-width: 700px;
+    line-height: 1.5;
+  }
+  .info span.stable { color: #4f4; }
+  .info span.unstable { color: #f84; }
+  canvas {
+    border: 1px solid #222;
+    border-radius: 6px;
+    background: #050510;
+  }
+  .legend {
+    display: flex;
+    gap: 18px;
+    margin-top: 8px;
+    font-size: 0.8rem;
+  }
+  .legend-item {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+  }
+  .legend-dot {
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    display: inline-block;
+    box-shadow: 0 0 6px 2px currentColor;
+  }
+  .speed-control {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 0.8rem;
+  }
+  input[type=range] {
+    width: 80px;
+    accent-color: #88f;
+  }
+  .nav-link {
+    font-size: 0.8rem;
+    margin-top: 12px;
+    margin-bottom: 8px;
+  }
+  .nav-link a {
+    color: #88f;
+    text-decoration: none;
+  }
+  .nav-link a:hover { text-decoration: underline; }
+  .citation {
+    font-size: 0.7rem;
+    color: #555;
+    margin-top: 10px;
+    max-width: 700px;
+    text-align: center;
+    line-height: 1.4;
+  }
+  .citation a { color: #668; }
+</style>
+</head>
+<body>
+  <h1>Three-Body Problem — 2D Periodic Orbits</h1>
+  <div class="subtitle">Equal &amp; unequal mass planar solutions</div>
+  <div class="controls">
+    <select id="orbit-select"></select>
+    <button id="toggle-mode">Static</button>
+    <div class="speed-control">
+      <label for="speed">Speed:</label>
+      <input type="range" id="speed" min="0.1" max="5" step="0.1" value="1">
+      <span id="speed-val">1.0x</span>
+    </div>
+    <button id="reset-view">Reset View</button>
+  </div>
+  <div class="info" id="info"></div>
+  <canvas id="canvas" width="800" height="700"></canvas>
+  <div class="legend">
+    <div class="legend-item"><span class="legend-dot" style="background:#ffe0cc; color:#ffb488"></span> Body 1 (m&#8321;)</div>
+    <div class="legend-item"><span class="legend-dot" style="background:#ccdcff; color:#96b4ff"></span> Body 2 (m&#8322;)</div>
+    <div class="legend-item"><span class="legend-dot" style="background:#fff0d2; color:#f0dca0"></span> Body 3 (m&#8323;)</div>
+  </div>
+  <div class="nav-link"><a href="index.html">View 3D orbits (Li &amp; Liao 2025)</a></div>
+  <div class="citation">
+    Equal-mass orbits: Li &amp; Liao, <i>Sci. China Phys. Mech. Astron.</i> 60, 129511 (2017)
+    [<a href="https://arxiv.org/abs/1705.00527">arXiv:1705.00527</a>]<br>
+    Unequal-mass orbits: Li, Li &amp; Liao, <i>Sci. China Phys. Mech. Astron.</i> 64, 219511 (2021)
+    [<a href="https://arxiv.org/abs/2007.10184">arXiv:2007.10184</a>]<br>
+    Data: <a href="https://github.com/sjtu-liao/three-body">github.com/sjtu-liao/three-body</a>
+  </div>
+  <script src="sim2d.js"></script>
+</body>
+</html>
